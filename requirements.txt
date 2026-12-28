@@ -1,0 +1,17 @@
+# Core data stack
+pandas>=2.0.0
+numpy>=1.24.0
+
+# HTTP + env
+requests>=2.31.0
+python-dotenv>=1.0.0
+
+# Statistics (regression, correlation, non-parametric tests)
+scipy>=1.11.0
+statsmodels>=0.14.0
+
+# Dates
+python-dateutil>=2.8.2
+
+# Progress bars for long fetches
+tqdm>=4.65.0
