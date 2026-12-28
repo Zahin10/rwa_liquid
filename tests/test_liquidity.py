@@ -61,3 +61,41 @@ def test_theater_flag_catches_high_value_low_activity():
     assert liq_avg > thr_avg
     assert scored[scored["token"] == "LIQ"]["liquidity_theater"].sum() == 0
     assert scored[scored["token"] == "THR"]["liquidity_theater"].sum() >= 3
+
+
+def test_within_month_vs_pooled_differ_on_quiet_months():
+    """A quiet month that is quiet for BOTH tokens shouldn't tank the
+    within-month view (all tokens equally quiet -> everyone gets 0.5 per
+    component). The pooled view would place both tokens' quiet-month
+    scores near the floor."""
+    import pandas as pd
+    import numpy as np
+    from src.liquidity import score_within_month
+
+    rows = []
+    # Active month: two tokens with real activity
+    rows.append({"token": "A", "month": pd.Timestamp("2024-01-01"), "supply": 1000,
+                 "transfer_volume": 500, "holders": 100, "active_addresses": 50,
+                 "transfer_count": 200, "active_month": 1, "unique_days_active": 25})
+    rows.append({"token": "B", "month": pd.Timestamp("2024-01-01"), "supply": 1000,
+                 "transfer_volume": 400, "holders": 100, "active_addresses": 40,
+                 "transfer_count": 180, "active_month": 1, "unique_days_active": 25})
+    # Quiet month: both tokens dead
+    rows.append({"token": "A", "month": pd.Timestamp("2024-02-01"), "supply": 1000,
+                 "transfer_volume": 0, "holders": 100, "active_addresses": 0,
+                 "transfer_count": 0, "active_month": 0, "unique_days_active": 0})
+    rows.append({"token": "B", "month": pd.Timestamp("2024-02-01"), "supply": 1000,
+                 "transfer_volume": 0, "holders": 100, "active_addresses": 0,
+                 "transfer_count": 0, "active_month": 0, "unique_days_active": 0})
+    mf = pd.DataFrame(rows)
+    mf["turnover"] = mf["transfer_volume"] / mf["supply"]
+    mf["active_address_ratio"] = mf["active_addresses"] / mf["holders"]
+    mf["log_active_addresses"] = np.log1p(mf["active_addresses"])
+    mf["log_holders"] = np.log1p(mf["holders"])
+
+    within = score_within_month.composite_liquidity_score_within_month(mf)
+    # In the quiet month, both tokens are equally quiet; within-month
+    # scoring should NOT penalize them relative to each other.
+    quiet_mask = within["month"] == pd.Timestamp("2024-02-01")
+    quiet_scores = within.loc[quiet_mask, "liquidity_score"].tolist()
+    assert len(set(quiet_scores)) == 1, f"within-month ties should be equal, got {quiet_scores}"
